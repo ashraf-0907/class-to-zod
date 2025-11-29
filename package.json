@@ -1,0 +1,42 @@
+{
+  "name": "class-to-zod",
+  "version": "1.0.0",
+  "description": "Convert TypeScript classes into Zod schemas using decorators. Supports nested models, arrays, inheritance, optional/nullable fields, and circular references.",
+  "author": "Mohammad Ashraf",
+  "main": "dist/index.js",
+  "module": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "build": "tsc",
+    "prepublishOnly": "npm run build"
+  },
+  "keywords": [
+    "typescript",
+    "decorators",
+    "zod",
+    "class",
+    "schema",
+    "validation",
+    "mcp",
+    "model",
+    "transformer",
+    "runtime-validation"
+  ],
+  "dependencies": {
+    "tsc-watch": "^7.2.0",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.1",
+    "typescript": "4.9"
+  },
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "types": "./dist/index.d.ts"
+    }
+  },
+  "files": ["dist"]
+}
