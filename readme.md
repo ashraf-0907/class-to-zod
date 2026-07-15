@@ -1,40 +1,55 @@
 # class-to-zod
-Convert TypeScript classes into Zod schemas using decorators.
 
-Supports nested models, multi-level arrays, circular references, inheritance, optional/nullable types, and advanced schema composition.
+Convert TypeScript classes into [Zod](https://zod.dev) schemas using decorators — **without repeating yourself**.
+
+Annotate your class once with `@Field()` and the Zod type is **inferred from your TypeScript type**. Add an explicit type only when you need validation rules or for things the type system erases at runtime (arrays, unions).
+
+```typescript
+@Model()
+class User {
+  @Field() name: string;      // → z.string()   (inferred)
+  @Field() age: number;       // → z.number()   (inferred)
+  @Field() active: boolean;   // → z.boolean()  (inferred)
+  @Field() createdAt: Date;   // → z.date()     (inferred)
+
+  @Field(z.string().email()) email: string;  // explicit, for validation rules
+}
+
+const UserSchema = getZodSchema(User);
+```
 
 ## Features
 
-✔ @Model() decorator — register class as a Zod-compatible model
+- ✔ **Type inference** — `@Field()` reads your TS type; no need to write `z.string()` on every field
+- ✔ `@Model()` / `@Field()` decorators
+- ✔ Nested models (inferred or explicit)
+- ✔ Multi-level arrays (`T[]`, `T[][]`, `T[][][]`, …)
+- ✔ Optional, nullable, and combined optional + nullable fields
+- ✔ Circular & self-referential models via lazy thunks (`() => Class`)
+- ✔ Class inheritance (fields are inherited and merged)
+- ✔ Generates real Zod schemas with full runtime validation
+- ✔ Ships ESM + TypeScript declarations; only dependency is `zod` (plus `reflect-metadata`)
 
-✔ @Field() decorator — attach Zod or model types
+## Installation
 
-✔ Nested models
-
-✔ Infinite nested arrays (T[], T[][], T[][][], …)
-
-✔ Optional fields
-
-✔ Nullable fields
-
-✔ Combined optional + nullable
-
-✔ Circular references
-
-✔ Class inheritance (fields are inherited and merged)
-
-✔ Generates real Zod schemas with full validation
-
-✔ Zero dependencies except zod
-
-##  Installation
-``` sh
-npm install class-to-zod zod
-
-yarn add class-to-zod zod
-
-pnpm add class-to-zod zod
+```sh
+npm install class-to-zod zod reflect-metadata
 ```
+
+## Required tsconfig
+
+Type inference relies on decorator metadata, so **both** of these must be enabled in your `tsconfig.json`:
+
+```jsonc
+{
+  "compilerOptions": {
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+`class-to-zod` imports `reflect-metadata` for you, so you do **not** need to import it manually.
 
 ## Quick Start
 
@@ -44,208 +59,168 @@ import { z } from "zod";
 
 @Model()
 class User {
-  @Field(z.string())
-  name: string;
-
-  @Field(z.string().email())
-  email: string;
-
-  @Field(z.number())
-  age: number;
+  @Field() name: string;
+  @Field() age: number;
+  @Field(z.string().email()) email: string;
 }
 
 const UserSchema = getZodSchema(User);
 
-// Validate
-UserSchema.parse({ name: "John", email: "john@mail.com", age: 20 });
+UserSchema.parse({ name: "John", age: 20, email: "john@mail.com" }); // ✓
 ```
 
-### Basic Usage
- #### Model + Zod fields
-```typescript
-@Model()
-class BasicUser {
-  @Field(z.string())
-  name: string;
+## Type inference
 
-  @Field(z.number())
-  age: number;
-}
-```
+`@Field()` with **no argument** maps your TypeScript type to a Zod schema:
 
-#### Nested Models
+| TypeScript type      | Inferred Zod schema        |
+| -------------------- | -------------------------- |
+| `string`             | `z.string()`               |
+| `number`             | `z.number()`               |
+| `boolean`            | `z.boolean()`              |
+| `Date`               | `z.date()`                 |
+| `bigint`             | `z.bigint()`               |
+| another `@Model` class | nested schema (via `z.lazy`) |
+
+If inference can't determine the type, `@Field()` **throws a clear error** telling you to pass an explicit type — it never silently falls back to `z.any()`.
+
+### When you still pass an explicit type
+
+Inference works from runtime metadata, which **cannot** see:
+
+- **Validation rules** — `@Field(z.string().email())`, `@Field(z.number().int().positive())`
+- **Arrays** — the element type is erased, so write `@Field([z.string()])` or `@Field([Item])`
+- **Unions / literals / enums** — `@Field(z.union([z.string(), z.number()]))`
+
+> ⚠️ Every property still needs a `@Field` decorator. TypeScript only emits type metadata for properties that carry at least one decorator, so a bare (undecorated) property is invisible to the library.
+
+## Nested models
+
 ```typescript
 @Model()
 class Address {
-  @Field(z.string())
-  street: string;
+  @Field() street: string;
+  @Field() city: string;
 }
 
 @Model()
 class User {
-  @Field(z.string())
-  name: string;
-
-  @Field(Address)
-  address: Address;
+  @Field() name: string;
+  @Field() address: Address;   // inferred nested schema
 }
 ```
 
-#### Circular References
+## Arrays — including multi-level
+
+Arrays are always explicit (the element type is erased at runtime):
 
 ```typescript
+@Field([z.string()])   tags: string[];        // one level
+@Field([[z.string()]]) matrix: string[][];    // two levels (matrix)
+@Field([Address])      addresses: Address[];  // array of models
+@Field([[Address]])    grid: Address[][];      // nested array of models
+```
+
+Works to any depth — `[T]`, `[[T]]`, `[[[T]]]`, …
+
+## Optional & nullable
+
+```typescript
+@Field(Optional(z.string()))          nickname?: string;       // may be omitted
+@Field(Nullable(z.string()))          middle: string | null;   // may be null
+@Field(Optional(Nullable(z.string()))) note?: string | null;    // both
+```
+
+## Circular & self-referential models
+
+Reference a class that isn't defined yet with a **lazy thunk** — `() => Class`:
+
+```typescript
+// Self-referential tree
 @Model()
-class Employee {
-  @Field(z.string())
-  name: string;
-
-  @Field(Nullable(Manager))
-  manager: Manager | null;
+class TreeNode {
+  @Field() label: string;
+  @Field(Optional([() => TreeNode])) children?: TreeNode[];
 }
+```
 
+```typescript
+// Mutual recursion between two classes
 @Model()
 class Manager {
-  @Field(z.string())
-  name: string;
-
-  @Field([Employee])
-  employees: Employee[];
+  @Field() name: string;
+  @Field([() => Employee]) reports: Employee[];
 }
-```
 
-✔ Supported using z.lazy() internally.
-
-#### Arrays — including MULTI-LEVEL
-##### One-level array
-```typescript
-@Field([z.string()])
-tags: string[];
-```
-
-##### Two-level (matrix)
-```typescript
-@Field([[z.string()]])
-matrix: string[][];
-```
-##### Arrays of models
-```typescript
-@Field([Address])
-addresses: Address[];
-```
-
-##### Nested arrays of models
-```typescript
-@Field([[Address]])
-addressMatrix: Address[][];
-```
-
-Works with any depth — [T], [[T]], [[[T]]], etc.
-
-
-#### Optional Fields
-
-```typescript
 @Model()
-class Profile {
-  @Field(Optional(z.string()))
-  nickname?: string;
+class Employee {
+  @Field() name: string;
+  @Field([() => Manager]) managers: Manager[];
 }
 ```
 
-#### Nullable Fields
-```typescript
-@Model()
-class Data {
-  @Field(Nullable(z.string()))
-  middleName: string | null;
-}
-```
+Resolution is deferred with `z.lazy()` internally, so schemas build correctly no matter the declaration order.
 
-#### Optional + Nullable
-```typescript
-@Field(Optional(Nullable(z.string())))
-value?: string | null;
-```
+> ⚠️ **Same-file caveat:** with `emitDecoratorMetadata` on, a field typed as a *single* forward-referenced class (e.g. `manager: Manager` before `Manager` is declared) triggers a TypeScript "used before initialization" error, because TS emits an eager type reference. Avoid it by keeping mutually-recursive models in **separate files** (the usual case), or by referencing through an **array** thunk as shown above.
 
-#### Inheritance
+## Inheritance
+
 ```typescript
 @Model()
 class BaseEntity {
-  @Field(z.string())
-  id: string;
+  @Field() id: string;
 }
 
 @Model()
 class User extends BaseEntity {
-  @Field(z.string())
-  name: string;
+  @Field() name: string;
 }
+// getZodSchema(User) includes both `id` and `name`.
 ```
-UserSchema automatically includes id and name.
 
-### Real-World Complex Example
+## Real-world example
+
 ```typescript
 @Model()
 class Review {
-  @Field(z.number())
-  stars: number;
-
-  @Field(Optional(z.string()))
-  comment?: string;
+  @Field() stars: number;
+  @Field(Optional(z.string())) comment?: string;
 }
 
 @Model()
 class Product {
-  @Field(z.string())
-  name: string;
-
-  @Field(z.number())
-  price: number;
-
-  @Field(Optional([Review]))
-  reviews?: Review[];
-
-  @Field([[z.string()]])
-  tagGroups: string[][];
-
-  @Field(Optional(Nullable(Product)))
-  related?: Product | null;
+  @Field() name: string;
+  @Field(z.number().positive()) price: number;
+  @Field(Optional([Review])) reviews?: Review[];
+  @Field([[z.string()]]) tagGroups: string[][];
+  @Field(Optional(Nullable(() => Product))) related?: Product | null;
 }
 
-// Generating Zod Schema
 const ProductSchema = getZodSchema(Product);
-
-console.log(ProductSchema.describe());
 ```
 
-## Publishing Notes
+## API
 
-This library is TypeScript-first and supports:
+| Export                        | Description                                                             |
+| ----------------------------- | ----------------------------------------------------------------------- |
+| `@Model()`                    | Marks a class as a schema model.                                        |
+| `@Field(type?)`               | Marks a property. Omit `type` to infer it; pass a Zod type / class / array / thunk to be explicit. |
+| `Optional(type)`              | Wraps a type as optional.                                               |
+| `Nullable(type)`              | Wraps a type as nullable.                                               |
+| `getZodSchema(Class)`         | Builds and returns the `ZodObject` schema for a `@Model` class.         |
 
-ESM 
-Type definitions    
-Works with MCP servers  
-Works with Node.js and Bun
+## Testing
 
+The package ships with an end-to-end test suite (run against the built output):
 
-## Testing (Optional)
-
-You can validate schemas like:
-```Typescript
-import { getZodSchema } from "class-to-zod";
-
-getZodSchema(User).safeParse({
-  name: "Ashraf",
-  email: "mashrafkhan20161@gmail.com",
-  age: 24
-});
+```sh
+npm test
 ```
 
 ## Contributing
 
-Pull requests are welcome.
-Issues and feature requests are appreciated.
+Pull requests, issues, and feature requests are welcome.
 
 ## License
 
-MIT License.
+MIT
