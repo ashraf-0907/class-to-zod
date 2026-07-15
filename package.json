@@ -1,16 +1,15 @@
 {
   "name": "class-to-zod",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Convert TypeScript classes into Zod schemas using decorators. Supports nested models, arrays, inheritance, optional/nullable fields, and circular references.",
   "author": "Mohammad Ashraf",
-  "main": "dist/index.js",
-  "module": "dist/index.js",
-  "types": "dist/index.d.ts",
-  "type": "module",
+  "main": "dist/cjs/index.js",
+  "module": "dist/esm/index.js",
+  "types": "dist/cjs/index.d.ts",
   "license": "MIT",
   "scripts": {
-    "build": "tsc",
-    "test": "npm run build && tsc -p tsconfig.test.json && node dist-test/run.js",
+    "build": "tsc && tsc -p tsconfig.esm.json && node scripts/fixup.js",
+    "test": "npm run build && tsc -p tsconfig.test.json && node dist-test/run.js && node test/esm-smoke.mjs",
     "prepublishOnly": "npm run build"
   },
   "keywords": [
@@ -36,8 +35,14 @@
   },
   "exports": {
     ".": {
-      "import": "./dist/index.js",
-      "types": "./dist/index.d.ts"
+      "import": {
+        "types": "./dist/esm/index.d.ts",
+        "default": "./dist/esm/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/index.d.ts",
+        "default": "./dist/cjs/index.js"
+      }
     }
   },
   "files": [

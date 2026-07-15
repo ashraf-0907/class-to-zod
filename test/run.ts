@@ -13,7 +13,7 @@ import {
     Optional,
     Nullable,
     getZodSchema,
-} from "../dist/index.js";
+} from "../dist/cjs/index.js";
 
 let passed = 0;
 let failed = 0;

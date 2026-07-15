@@ -28,7 +28,7 @@ const UserSchema = getZodSchema(User);
 - ✔ Circular & self-referential models via lazy thunks (`() => Class`)
 - ✔ Class inheritance (fields are inherited and merged)
 - ✔ Generates real Zod schemas with full runtime validation
-- ✔ Ships ESM + TypeScript declarations; only dependency is `zod` (plus `reflect-metadata`)
+- ✔ Ships **both CommonJS and ESM** builds + TypeScript declarations; only dependency is `zod` (plus `reflect-metadata`)
 
 ## Installation
 
